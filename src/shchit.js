@@ -3,7 +3,7 @@ import * as THREE from "three"; import { OrbitControls } from "three/addons/cont
 const $ = (i) => document.getElementById(i), el = (t, a = {}, ...c) => { const e = Object.assign(document.createElement(t), a); e.append(...c); return e; };
 const WIRE = { L: "#9a5a2c", N: "#4db4ff", PE: "#b7dd2a" }, JN = { L: "Фаза", N: "Ноль", PE: "Земля" }, small = () => matchMedia("(max-width:820px),(max-height:500px)").matches;
 const ico = (d) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, X = ico("M6 6l12 12M18 6 6 18");
-const SCENE = "#e3e8e9", INK = "#14212b";
+const SCENE = "#f5f1ea", INK = "#34424b";
 const NOTE = "Вариант на утверждение электротехнику. Корпус, места шин, верх и низ аппаратов и ход проводов показаны условно: у купленных аппаратов смотреть схему на корпусе.";
 async function start() {
   await document.fonts.load("600 20px Fira", "Ввод 1").catch(() => {}); // лица аппаратов рисуются этим шрифтом
@@ -13,13 +13,13 @@ async function start() {
   const C = new OrbitControls(cam, R.domElement); C.enableDamping = false; C.minDistance = 120; C.maxDistance = 2500; C.minAzimuthAngle = -1.45; C.maxAzimuthAngle = 1.45; C.zoomToCursor = true;
   const mat = (color, o = {}) => new THREE.MeshLambertMaterial({ color, ...o }), add = (g, m, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); scene.add(o); return o; };
   // корпус и рейки
-  const shell = new THREE.Group(); scene.add(shell); const wall = (w, h, d, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat("#7d929c", { transparent: true, opacity: 0.3, depthWrite: false })); o.position.set(x, y, z); shell.add(o); };
-  const rim = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(bw, bh, bd)), new THREE.LineBasicMaterial({ color: "#5d727c" })); rim.position.z = bd / 2; shell.add(rim);
-  add(new THREE.BoxGeometry(bw, bh, 3), mat("#c2cbcd"), 0, 0, -3); wall(bw, 3, bd, 0, bh / 2, bd / 2); wall(bw, 3, bd, 0, -bh / 2, bd / 2); wall(3, bh, bd, -bw / 2, 0, bd / 2); wall(3, bh, bd, bw / 2, 0, bd / 2);
+  const shell = new THREE.Group(); scene.add(shell); const wall = (w, h, d, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat("#9fabb1", { transparent: true, opacity: 0.3, depthWrite: false })); o.position.set(x, y, z); shell.add(o); };
+  const rim = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(bw, bh, bd)), new THREE.LineBasicMaterial({ color: "#b9ad9c" })); rim.position.z = bd / 2; shell.add(rim);
+  add(new THREE.BoxGeometry(bw, bh, 3), mat("#e9e2d6"), 0, 0, -3); wall(bw, 3, bd, 0, bh / 2, bd / 2); wall(bw, 3, bd, 0, -bh / 2, bd / 2); wall(3, bh, bd, -bw / 2, 0, bd / 2); wall(3, bh, bd, bw / 2, 0, bd / 2);
   const col = (a) => (a.вид === "ввод" ? "#e8ecee" : a.вид === "УЗО" ? "#dfe5e8" : "#f3f5f6"), dev = {}, hits = [], rows = [...new Set(D.аппараты.map((a) => a.y))];
-  const rails = []; for (const y of rows) rails.push(add(new THREE.BoxGeometry(12 * D.аппараты.find((a) => a.мод === 1).w + 16, 35, 5), mat("#8b9aa2", { transparent: true }), 0, y, 2));
+  const rails = []; for (const y of rows) rails.push(add(new THREE.BoxGeometry(12 * D.аппараты.find((a) => a.мод === 1).w + 16, 35, 5), mat("#b8b0a4", { transparent: true }), 0, y, 2));
   function face(a) {
-    const k = 8, c = el("canvas", { width: a.w * k, height: a.h * k }), q = c.getContext("2d"), g = a.группа, tone = g ? D.цвет[g] : a.вид === "ввод" ? INK : "#7d929c"; q.fillStyle = col(a); q.fillRect(0, 0, c.width, c.height); q.fillStyle = tone; q.fillRect(0, 0, c.width, 9 * k); q.fillStyle = INK; q.textAlign = "center"; q.textBaseline = "middle";
+    const k = 8, c = el("canvas", { width: a.w * k, height: a.h * k }), q = c.getContext("2d"), g = a.группа, tone = g ? D.цвет[g] : a.вид === "ввод" ? INK : "#9fabb1"; q.fillStyle = col(a); q.fillRect(0, 0, c.width, c.height); q.fillStyle = tone; q.fillRect(0, 0, c.width, 9 * k); q.fillStyle = INK; q.textAlign = "center"; q.textBaseline = "middle";
     const t = (s, y, z) => { q.font = `700 ${z * k}px Fira,sans-serif`; q.fillText(s, c.width / 2, y * k, c.width - 6); };
     const n = a.вид === "ввод" ? "Ввод" : a.вид === "УЗО" ? a.id.replace("У", "УЗО ") : a.вид === "дифавтомат" ? "Диф " + g : g; t(n, 19, a.мод === 2 ? 9 : 10); t((a.вид === "ввод" ? "2P " : "") + a.ном + " А", 30, a.мод === 2 ? 8 : 5.6); if (a.вид === "УЗО" || a.вид === "дифавтомат") t("30 мА", 39, 6.5);
     q.fillStyle = INK; q.fillRect(c.width / 2 - 4 * k, 48 * k, 8 * k, 16 * k); q.fillStyle = "#cfd6da"; q.fillRect(c.width / 2 - 3 * k, 49 * k, 6 * k, 7 * k); if (a.вид !== "автомат" && a.вид !== "ввод") { q.fillStyle = "#f58a1f"; q.fillRect(4 * k, 66 * k, 9 * k, 9 * k); q.fillStyle = INK; q.font = `700 ${7 * k}px sans-serif`; q.fillText("T", 8.5 * k, 71 * k); }
@@ -28,7 +28,7 @@ async function start() {
   for (const a of D.аппараты) { const m = mat(col(a), { transparent: true }), f = new THREE.MeshLambertMaterial({ map: face(a), transparent: true }), o = add(new THREE.BoxGeometry(a.w - 0.8, a.h, a.d), [m, m, m, m, f, m], a.x + a.w / 2, a.y, a.d / 2 + 4); o.userData = { a }; dev[a.id] = o; hits.push(o); }
   const BC = { "шина L": WIRE.L, "шина N": WIRE.N, "шина PE": WIRE.PE };
   for (const b of D.шины) { const h = b.n * b.шаг + 6, o = add(new THREE.BoxGeometry(12, h, 10), mat(BC[b.имя] ?? WIRE.N, { transparent: true }), b.x, b.y - ((b.n - 1) * b.шаг) / 2, 8); o.userData = { b }; dev[b.имя] = o; hits.push(o); }
-  for (const k of D.кабели) { const o = add(new THREE.CylinderGeometry(7, 7, 60, 16), mat("#5a6870", { transparent: true }), k.x, k.y + 32, bd - 30); o.userData = { k }; dev[k.имя] = o; hits.push(o); }
+  for (const k of D.кабели) { const o = add(new THREE.CylinderGeometry(7, 7, 60, 16), mat("#9aa4a9", { transparent: true }), k.x, k.y + 32, bd - 30); o.userData = { k }; dev[k.имя] = o; hits.push(o); }
   // провода
   const HULL = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide }); HULL.onBeforeCompile = (h) => { h.vertexShader = h.vertexShader.replace("#include <begin_vertex>", "vec3 transformed = position + normalize(normal) * 0.7;"); };
   const up = new THREE.Vector3(0, 1, 0), wires = S.map((s) => {
