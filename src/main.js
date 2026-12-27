@@ -4,7 +4,7 @@ import { LineSegments2 } from "three/addons/lines/LineSegments2.js"; import { Li
 const $ = (i) => document.getElementById(i), el = (t, a = {}, ...c) => { const e = Object.assign(document.createElement(t), a); e.append(...c); return e; };
 const BUILD = ["Стены", "Стены под снос", "Пол", "Потолок", "Двери", "Поддон душа"], NOTE = "Проектный вариант. Толщина стен, высота дверей, корпус щита, места распаечных коробок и тёплого пола показаны условно. Утверждает электротехник.";
 async function start() {
-  const get = async (u) => { const r = await fetch(u); if (!r.ok) throw Error(u + ": " + r.status); return r; };
+  const get = async (u) => { const r = await fetch(u, { cache: "no-cache" }); if (!r.ok) throw Error(u + ": " + r.status); return r; };
   const [data, frag] = await Promise.all([get("data.json").then((r) => r.json()), get("model.frag").then((r) => r.arrayBuffer())]);
   const C = new OBC.Components(), W = C.get(OBC.Worlds).create();
   W.scene = new OBC.SimpleScene(C); W.renderer = new OBC.SimpleRenderer(C, $("view")); W.camera = new OBC.OrthoPerspectiveCamera(C);
