@@ -75,22 +75,23 @@ async function start() {
   let wo = 0.35; const walls = [...(L["Стены"] ?? []), ...(L["Двери"] ?? [])], board = L["Щит"].filter((i) => item.get(i).k === "ElectricDistributionBoard");
   async function show(l, v) { on[l] = v; if (axis[l]) axis[l].see(v); if (L[l]) await M.setVisible(L[l], v && !((l === "Стены" || l === "Двери") && wo === 0)); if (l === "Стены") edges.visible = v && wo > 0; }
   async function setWall(n) { wo = n; $("wo").value = Math.round(n * 100); $("wv").value = n === 0 ? "нет" : Math.round(n * 100) + " %"; if (n >= 1) await M.resetOpacity(walls); else await M.setOpacity(walls, Math.max(n, 0.02)); await M.setOpacity(board, 0.35); if (L["Стены под снос"]) await M.setOpacity(L["Стены под снос"], Math.max(0.1, Math.min(n + 0.1, 1))); await show("Стены", on["Стены"]); await show("Двери", on["Двери"]); edges.visible = on["Стены"] && n > 0; await upd(); }
-  async function clear() {
+  let laid = false; const relay = () => { const o = document.body.classList.contains("open"); if (o !== laid) { laid = o; dispatchEvent(new Event("resize")); } };
+  async function clear(keep) {
     if (sel != null) { await M.resetHighlight([sel]); const d = item.get(sel); if (TONE[d.l] && d.l !== "Щит") await M.setColor([sel], new THREE.Color(tone(d))); sel = null; if (BUILD.includes(d.l) || d.k === "ElectricDistributionBoard") await setWall(wo); }
     for (const m of [mark, ...over]) if (m) { W.scene.three.remove(m); m.geometry.dispose(); m.material.dispose(); m.children[0]?.material.dispose(); } mark = null; over = [];
     if (box_ != null) { box_ = null; boxPts = new Map(); const back = step; for (const l of EL) { axis[l].op(1); axis[l].see(on[l]); await M.setVisible(L[l] ?? [], on[l]); } if (back) queueMicrotask(() => step === back && setStep(back)); for (const q of pins) { q.e.classList.remove("on"); if (q.tone) q.e.style.setProperty("--c", q.tone); } nums(); }
-    $("card").hidden = true; document.body.classList.remove("open"); relabel();
+    if (!keep) { $("card").hidden = true; document.body.classList.remove("open"); relay(); } relabel();
   }
-  function card(title, ...body) { const x = el("button", { innerHTML: X, onclick: async () => { await clear(); await upd(); } }); x.setAttribute("aria-label", "Закрыть"); $("card").replaceChildren(el("div", { className: "head" }, el("h2", { textContent: title }), x), ...body); $("card").hidden = false; document.body.classList.add("open"); $("card").scrollTop = 0; if (small()) panel(false); }
+  function card(title, ...body) { const x = el("button", { innerHTML: X, onclick: async () => { await clear(); await upd(); } }); x.setAttribute("aria-label", "Закрыть"); $("card").replaceChildren(el("div", { className: "head" }, el("h2", { textContent: title }), x), ...body); $("card").hidden = false; document.body.classList.add("open"); relay(); $("card").scrollTop = 0; if (small()) panel(false); }
   const dot = (c) => el("span", { className: "dot", style: "--c:" + c }), mod = (n, c) => el("span", { className: "mod", textContent: n, style: "--c:" + c }), dl = (p) => el("dl", {}, ...p.flatMap(([a, b]) => [el("dt", { textContent: a }), el("dd", { textContent: b })]));
   async function select(id) {
-    if (id == null && room && $("card").hidden) return; await clear(); if (id == null) return upd(); const d = item.get(id), bx = d.n.match(/^Коробка (\d+)$/); if (bx) return pickBox(+bx[1]);
+    if (id == null && room && $("card").hidden) return; await clear(id != null); if (id == null) return upd(); const d = item.get(id), bx = d.n.match(/^Коробка (\d+)$/); if (bx) return pickBox(+bx[1]);
     sel = id; await M.highlight([id], { color: new THREE.Color(SELECT), opacity: 1, transparent: false, renderedFaces: 1 }); if (d.a) mark = line([d.a], SELECT, 6);
     const go = d.l === "Щит" ? [el("a", { className: "tab", href: "shchit.html", textContent: "Открыть щит в 3D", style: "margin-top:12px" })] : []; card(d.n, dl(d.p), ...go); await upd();
   }
   // распайка: откуда пришло питание и куда уходит каждая ветвь
   async function pickBox(n) {
-    if (room) await setRoom(null, false); await clear(); box_ = n; const b = data.boxes[n - 1], q = pins.find((p) => p.e.textContent === String(n) && p.prio === 1); q.e.classList.add("on");
+    if (room) await setRoom(null, false); await clear(true); box_ = n; const b = data.boxes[n - 1], q = pins.find((p) => p.e.textContent === String(n) && p.prio === 1); q.e.classList.add("on");
     for (const l of EL) { const me = l === b.g; axis[l].see(me); axis[l].op(0.35); const [cab, rest] = CAB[l]; if (cab.length) await M.setVisible(cab, false); if (rest.length) await M.setVisible(rest, me); }
     const tone_ = data.colors[b.g]; over.push(line(b.i, tone_, TW + 1.5, 21)); b.b.forEach((z) => { over.push(line(z.l, tone_, z.k ? TW + 1.5 : BW + 1.3, z.k ? 23 : 25)); if (!z.k) z.t.forEach((t) => boxPts.set(t, 1)); });
     near_ = new Set([b.o, ...b.b.map((z) => z.k)].filter(Number.isInteger));
@@ -172,8 +173,8 @@ async function start() {
   // виды
   // камера: вся область b помещается в свободное место между кнопками и карточкой
   const fit = (dir, a, b = box) => {
-    const mid = b.getCenter(new THREE.Vector3()), size = b.getSize(new THREE.Vector3()), c = W.camera.three, H = R.domElement.clientHeight, w = R.domElement.clientWidth, op = !$("card").hidden, cd = $("card").getBoundingClientRect(), vr = R.domElement.getBoundingClientRect(), low = op && cd.width > vr.width * 0.8;
-    if (calm.matches) a = false; const top = 34, bot = low ? Math.max(0, vr.bottom - cd.top) + 16 : 16, lef = op && !low ? cd.right - vr.left + 24 : 16, rig = 16, t = Math.tan((c.fov * Math.PI) / 360), f = dir.normalize().clone().negate(), r = f.clone().cross(new THREE.Vector3(0, 1, 0)).normalize(), u = r.clone().cross(f), ky = t * ((H - top - bot) / H) * 0.95, kx = t * ((w - lef - rig) / H) * 0.95; let d = 1.5;
+    const mid = b.getCenter(new THREE.Vector3()), size = b.getSize(new THREE.Vector3()), c = W.camera.three, H = R.domElement.clientHeight, w = R.domElement.clientWidth;
+    if (calm.matches) a = false; const top = 34, bot = 16, lef = 16, rig = 16, t = Math.tan((c.fov * Math.PI) / 360), f = dir.normalize().clone().negate(), r = f.clone().cross(new THREE.Vector3(0, 1, 0)).normalize(), u = r.clone().cross(f), ky = t * ((H - top - bot) / H) * 0.95, kx = t * ((w - lef - rig) / H) * 0.95; let d = 1.5;
     for (let i = 0; i < 8; i++) { const v = new THREE.Vector3(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1).multiply(size).multiplyScalar(0.5); d = Math.max(d, Math.abs(v.dot(r)) / kx - v.dot(f), Math.abs(v.dot(u)) / ky - v.dot(f)); }
     const px = (2 * t * d) / H, m = mid.clone().addScaledVector(u, ((top - bot) / 2) * px).addScaledVector(r, ((rig - lef) / 2) * px), p = m.clone().addScaledVector(dir, d); return cc.setLookAt(p.x, p.y, p.z, m.x, m.y, m.z, a);
   };
