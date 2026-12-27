@@ -31,8 +31,10 @@ async function start() {
   const fl = L["Пол"].map((i) => [i, item.get(i).n.slice(5)]), r0 = data.rooms[0], b0 = (await M.getMergedBox([fl.find((q) => q[1] === r0[0])[0]])).getCenter(new THREE.Vector3()), O = new THREE.Vector3(b0.x - r0[1], y0, b0.z + r0[2]);
   // оси кабелей линиями постоянной толщины, чтобы трассы читались издали
   const axis = {}, pts = (ls) => ls.flatMap(([x, y, z, u, v, w]) => [x + O.x, z + O.y, y + O.z, u + O.x, w + O.y, v + O.z]);
-  const one = (geo, color, w, o) => { const s = new LineSegments2(geo, new LineMaterial({ color, linewidth: w, clipping: true, transparent: true })); s.renderOrder = o; return s; };
-  const line = (ls, color, w, o = 2, halo = true) => { const geo = new LineSegmentsGeometry().setPositions(pts(ls)), s = one(geo, color, w, o); if (halo) s.add(one(geo, HALO, w + 2, o - 1)); W.scene.three.add(s); return s; };
+  // линия и объёмный кабель лежат в одном месте и спорят за глубину: это и мигало. Линия сдвинута на 4 см к глазу и глубину не пишет, выделенная рисуется поверх всего
+  const NEAR = "vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );", lift = (s) => { if (!s.vertexShader.includes(NEAR)) throw new Error("LineMaterial изменился"); s.vertexShader = s.vertexShader.replace(NEAR, NEAR + " if ( projectionMatrix[ 2 ][ 3 ] == - 1.0 ) { start.xyz *= 1.0 - min( 0.04 / length( start.xyz ), 0.5 ); end.xyz *= 1.0 - min( 0.04 / length( end.xyz ), 0.5 ); } else { start.z += 0.04; end.z += 0.04; }"); };
+  const one = (geo, color, w, o, top = false) => { const m = new LineMaterial({ color, linewidth: w, clipping: true, transparent: true, depthWrite: false, depthTest: !top }); m.onBeforeCompile = lift; const s = new LineSegments2(geo, m); s.renderOrder = o; return s; };
+  const line = (ls, color, w, o = 2, halo = true) => { const geo = new LineSegmentsGeometry().setPositions(pts(ls)), s = one(geo, color, w, o, halo); if (halo) s.add(one(geo, HALO, w + 3, o - 1, true)); W.scene.three.add(s); return s; };
   for (const l of EL) axis[l] = line((L[l] ?? []).map((i) => item.get(i).a).filter(Boolean), data.colors[l], 3, 2, false);
   // рёбра стен тонкой линией, как на чертеже
   const tone = (d) => (d.l === "Пол" ? FLOOR(d.n.slice(5)) : TONE[d.l]);
@@ -83,16 +85,16 @@ async function start() {
     const go = d.l === "Щит" ? [el("a", { className: "tab", href: "shchit.html", textContent: "Открыть щит в 3D", style: "margin-top:12px" })] : []; card(d.n, dl(d.p), ...go); await upd();
   }
   // распайка: откуда пришло питание и куда уходит каждая ветвь
-  const BR = ["#ffc400", "#e0246e", "#00a3d9", "#5fae1a", "#f26a00", "#8250e6"];
+  const BR = ["#d98e2b", "#b8437a", "#2b86ad", "#5f8f34", "#8466b0", "#b5573a"];
   async function pickBox(n) {
     if (room) await setRoom(null, false); await clear(); box_ = n; const b = data.boxes[n - 1], q = pins.find((p) => p.e.textContent === String(n) && p.prio === 1); q.e.classList.add("on");
-    for (const l of EL) { if (axis[l]) axis[l].visible = false; await M.setVisible(L[l] ?? [], l === b.g); }
-    over.push(line(b.i, INK, 4, 4)); b.b.forEach((z, i) => { over.push(line(z.l, BR[i], 6, 6 + 2 * i)); z.t.forEach((t) => boxPts.set(t, BR[i])); });
+    for (const l of EL) { const me = l === b.g; if (axis[l]) axis[l].visible = me; const cab = (L[l] ?? []).filter((i) => item.get(i).a), rest = (L[l] ?? []).filter((i) => !item.get(i).a); if (cab.length) await M.setVisible(cab, false); if (rest.length) await M.setVisible(rest, me); }
+    over.push(line(b.i, INK, 5, 21)); b.b.forEach((z, i) => { over.push(line(z.l, BR[i], 5, 23 + 2 * i)); if (!z.k) z.t.forEach((t) => boxPts.set(t, BR[i])); });
     pins.filter((p) => p.prio === 2).forEach((p) => { const k = Object.keys(data.points).find((t) => data.points[t].k === p.e.textContent); if (boxPts.has(k)) { p.tone ??= p.e.style.getPropertyValue("--c"); p.e.style.setProperty("--c", boxPts.get(k)); } });
     const row = (c, a, s) => el("div", { className: "br" }, dot(c), el("div", {}, a, ...(s ? [el("small", { textContent: s })] : [])));
     const g = G.find((x) => x.id === b.g);
-    card("Распайка " + n, el("p", { className: "note", textContent: `${b.r}. ${b.g}, ${g.имя}` }), row(INK, "Питание", b.a === "питание" ? `от щита, автомат ${g.автомат} А` : "от выключателя или распайки у него"), ...b.b.map((z, i) => row(BR[i], z.t.map((t) => data.points[t].k).join(", "), z.t.map((t) => data.points[t].n).join("; "))), el("p", { className: "note", textContent: `Кабелей в коробке: ${b.b.length + 1}.` }));
-    const bb = new THREE.Box3().setFromPoints([V(b.p), ...[...boxPts.keys()].map((t) => V(data.points[t].p))]).expandByVector(new THREE.Vector3(0.5, 0.1, 0.5)); fit(new THREE.Vector3(0.15, 1.3, 0.55), true, bb);
+    card("Распайка " + n, el("p", { className: "note", textContent: `${b.r}. ${b.g}, ${g.имя}` }), row(INK, "Питание", b.o == null ? `от щита, автомат ${g.автомат} А` : typeof b.o === "number" ? `от распайки ${b.o}, отдельного кабеля от щита нет` : `от выключателя ${b.o}`), ...b.b.map((z, i) => z.k ? row(BR[i], `К распайке ${z.k}, один кабель`, "дальше: " + z.t.map((t) => data.points[t].k).join(", ")) : row(BR[i], z.t.map((t) => data.points[t].k).join(", "), z.t.map((t) => data.points[t].n).join("; "))), ...b.ry.map((r) => el("p", { className: "note", textContent: `Рядом распайка ${r}, группа ${data.boxes[r - 1].g.slice(3)}. Это другая линия, жилы с ней не соединять.` })), el("p", { className: "note", textContent: `Кабелей в коробке: ${b.b.length + 1}.` }));
+    const bb = new THREE.Box3().setFromPoints([V(b.p), ...[...boxPts.keys()].map((t) => V(data.points[t].p)), ...[b.o, ...b.b.map((z) => z.k)].filter(Number.isInteger).map((n) => V(data.boxes[n - 1].p)), ...(typeof b.o === "string" ? [V(Object.values(data.points).find((q) => q.k === b.o).p)] : [])]).expandByVector(new THREE.Vector3(0.5, 0.1, 0.5)); fit(new THREE.Vector3(0.15, 1.3, 0.55), true, bb);
     nums(); relabel(); await upd();
   }
   // комната: всё, что за её границами, срезано; в карточке точки, распайки и метры
