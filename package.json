@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "model": "node src/convert.mjs",
-    "build": "esbuild src/main.js --bundle --minify --format=esm --outfile=docs/app.js && esbuild src/shchit.js --bundle --minify --format=esm --outfile=docs/shchit.js && cp node_modules/@thatopen/fragments/dist/Worker/worker.mjs docs/worker.mjs"
+    "build": "esbuild src/main.js --bundle --minify --format=esm --outfile=docs/app.js && esbuild src/shchit.js --bundle --minify --format=esm --outfile=docs/shchit.js && esbuild src/korobki.js --bundle --minify --format=esm --outfile=docs/korobki.js && cp node_modules/@thatopen/fragments/dist/Worker/worker.mjs docs/worker.mjs"
   },
   "dependencies": {
     "@thatopen/components": "3.6.1",

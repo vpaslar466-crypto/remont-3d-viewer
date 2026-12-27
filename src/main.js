@@ -35,7 +35,10 @@ async function start() {
   const NEAR = "vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );", lift = (s) => { if (!s.vertexShader.includes(NEAR)) throw new Error("LineMaterial изменился"); s.vertexShader = s.vertexShader.replace(NEAR, NEAR + " if ( projectionMatrix[ 2 ][ 3 ] == - 1.0 ) { start.xyz *= 1.0 - min( 0.04 / length( start.xyz ), 0.5 ); end.xyz *= 1.0 - min( 0.04 / length( end.xyz ), 0.5 ); } else { start.z += 0.04; end.z += 0.04; }"); };
   const one = (geo, color, w, o, top = false) => { const m = new LineMaterial({ color, linewidth: w, clipping: true, transparent: true, depthWrite: false, depthTest: !top }); m.onBeforeCompile = lift; const s = new LineSegments2(geo, m); s.renderOrder = o; return s; };
   const line = (ls, color, w, o = 2, halo = true) => { const geo = new LineSegmentsGeometry().setPositions(pts(ls)), s = one(geo, color, w, o, halo); if (halo) s.add(one(geo, HALO, w + 3, o - 1, true)); W.scene.three.add(s); return s; };
-  for (const l of EL) axis[l] = line((L[l] ?? []).map((i) => item.get(i).a).filter(Boolean), data.colors[l], 3, 2, false);
+  // магистраль толстая, ответвления к точкам тонкие, цвет один на всю группу
+  const TW = 5.5, BW = 2.2;
+  for (const l of EL) { const q = data.ln[l], a = q.v.length ? line(q.v, data.colors[l], BW, 2, false) : null, b = q.m.length ? line(q.m, data.colors[l], TW, 3, false) : null; axis[l] = { see(m, v = m) { if (b) b.visible = m; if (a) a.visible = v; }, op(m, v = m) { if (b) b.material.opacity = m; if (a) a.material.opacity = v; } }; }
+  const CAB = {}; for (const l of EL) CAB[l] = [L[l].filter((i) => item.get(i).a), L[l].filter((i) => !item.get(i).a)];
   // рёбра стен тонкой линией, как на чертеже
   const tone = (d) => (d.l === "Пол" ? FLOOR(d.n.slice(5)) : TONE[d.l]);
   for (const l in TONE) if (l !== "Щит" && L[l]) for (const c of new Set(L[l].map((i) => tone(item.get(i))))) await M.setColor(L[l].filter((i) => tone(item.get(i)) === c), new THREE.Color(c));
@@ -47,12 +50,13 @@ async function start() {
   // зона нажатия номера 44 px, при соседних номерах берём ближайший к пальцу
   const near = (v) => +pins.filter((q) => q.prio === 1 && !q.e.hidden).map((q) => { const r = q.e.getBoundingClientRect(); return [Math.hypot(r.x + r.width / 2 - v.clientX, r.y + r.height / 2 - v.clientY), q.e.textContent]; }).sort((a, b) => a[0] - b[0])[0][1];
   for (const [n, x, y] of data.rooms) pin(el("span", { className: "tagl room", textContent: n }), V([x, y, 0.05]), 3, () => tool.rooms && box_ == null && !room);
-  for (const b of data.boxes) { const e = el("button", { className: "pin", textContent: b.n, onclick: (v) => pickBox(v.detail ? near(v) : b.n) }); e.setAttribute("aria-label", "Распайка " + b.n); e.style.setProperty("--c", data.colors[b.g]); pin(e, V(b.p), 1, () => (box_ != null ? box_ === b.n : step ? step === 2 || step === 5 || step === 9 : tool.boxes && on[b.g] !== false), b.r); }
-  for (const [id, q] of Object.entries(data.points)) pin(el("span", { className: "tagl t", textContent: q.k, style: "--c:" + data.colors[q.g] }), V(q.p), 2, () => (box_ != null ? boxPts.has(id) : step ? step === 2 || step === 11 : tool.points && on[q.g] !== false), q.r);
+  const LT = ["Гр.11", "Гр.12"], razm = (k) => (/^Р/.test(k) ? 1 : /^(С|В\d)/.test(k) ? 3 : 2); // шаг разметки точки
+  for (const b of data.boxes) { const e = el("button", { className: "pin", textContent: b.n, onclick: (v) => pickBox(v.detail ? near(v) : b.n) }); e.setAttribute("aria-label", "Распайка " + b.n); e.style.setProperty("--c", data.colors[b.g]); pin(e, V(b.p), 1, () => (box_ != null ? box_ === b.n || near_.has(b.n) : step ? (step === 2 && !LT.includes(b.g)) || (step === 3 && LT.includes(b.g)) || step === 9 || step === 10 : tool.boxes && on[b.g] !== false), b.r); }
+  for (const [id, q] of Object.entries(data.points)) pin(el("span", { className: "tagl t", textContent: q.k, style: "--c:" + data.colors[q.g] }), V(q.p), 2, () => (box_ != null ? boxPts.has(id) : step ? step === razm(q.k) || (room && ((step >= 6 && step <= 8) || step === 13)) : tool.points && on[q.g] !== false), q.r);
   const lay = el("div"), stp = el("div", { hidden: true }); $("side").append(lay, stp);
   let room = null; const inRoom = (p) => !room || (p.x > room.x0 && p.x < room.x1 && p.z > room.z0 && p.z < room.z1);
-  data.holes.forEach((q) => pin(el("span", { className: "tagl hole", textContent: `${q[3]} каб.` }), V(q), 2, () => step === 3));
-  let step = 0; const tool = { rooms: true, boxes: false, points: false }; let box_ = null, boxPts = new Map(), over = [], sel = null, mark = null, dirty = true;
+  data.holes.forEach((q) => pin(el("span", { className: "tagl hole", textContent: `${q[3]} каб.` }), V(q), 2, () => step === 4 && box_ == null));
+  let step = 0; const tool = { rooms: true, boxes: false, points: false }; let near_ = new Set(), box_ = null, boxPts = new Map(), over = [], sel = null, mark = null, dirty = true;
   function place() {
     const r = R.domElement.getBoundingClientRect(), used = [], v = new THREE.Vector3(), cam = W.camera.three; let path = "";
     for (const q of [...pins].sort((a, b) => a.prio - b.prio)) {
@@ -69,12 +73,12 @@ async function start() {
   const relabel = () => (dirty = true); W.renderer.onAfterUpdate.add(() => { if (dirty) { dirty = false; place(); } }); cc.addEventListener("update", relabel); addEventListener("resize", relabel);
   // видимость и прозрачность
   let wo = 0.35; const walls = [...(L["Стены"] ?? []), ...(L["Двери"] ?? [])], board = L["Щит"].filter((i) => item.get(i).k === "ElectricDistributionBoard");
-  async function show(l, v) { on[l] = v; if (axis[l]) axis[l].visible = v; if (L[l]) await M.setVisible(L[l], v && !((l === "Стены" || l === "Двери") && wo === 0)); if (l === "Стены") edges.visible = v && wo > 0; }
+  async function show(l, v) { on[l] = v; if (axis[l]) axis[l].see(v); if (L[l]) await M.setVisible(L[l], v && !((l === "Стены" || l === "Двери") && wo === 0)); if (l === "Стены") edges.visible = v && wo > 0; }
   async function setWall(n) { wo = n; $("wo").value = Math.round(n * 100); $("wv").value = n === 0 ? "нет" : Math.round(n * 100) + " %"; if (n >= 1) await M.resetOpacity(walls); else await M.setOpacity(walls, Math.max(n, 0.02)); await M.setOpacity(board, 0.35); if (L["Стены под снос"]) await M.setOpacity(L["Стены под снос"], Math.max(0.1, Math.min(n + 0.1, 1))); await show("Стены", on["Стены"]); await show("Двери", on["Двери"]); edges.visible = on["Стены"] && n > 0; await upd(); }
   async function clear() {
     if (sel != null) { await M.resetHighlight([sel]); const d = item.get(sel); if (TONE[d.l] && d.l !== "Щит") await M.setColor([sel], new THREE.Color(tone(d))); sel = null; if (BUILD.includes(d.l) || d.k === "ElectricDistributionBoard") await setWall(wo); }
     for (const m of [mark, ...over]) if (m) { W.scene.three.remove(m); m.geometry.dispose(); m.material.dispose(); m.children[0]?.material.dispose(); } mark = null; over = [];
-    if (box_ != null) { box_ = null; boxPts = new Map(); const back = step; for (const l of EL) { if (axis[l]) axis[l].visible = on[l]; await M.setVisible(L[l] ?? [], on[l]); } if (back) queueMicrotask(() => step === back && setStep(back)); for (const q of pins) { q.e.classList.remove("on"); if (q.tone) q.e.style.setProperty("--c", q.tone); } nums(); }
+    if (box_ != null) { box_ = null; boxPts = new Map(); const back = step; for (const l of EL) { axis[l].op(1); axis[l].see(on[l]); await M.setVisible(L[l] ?? [], on[l]); } if (back) queueMicrotask(() => step === back && setStep(back)); for (const q of pins) { q.e.classList.remove("on"); if (q.tone) q.e.style.setProperty("--c", q.tone); } nums(); }
     $("card").hidden = true; document.body.classList.remove("open"); relabel();
   }
   function card(title, ...body) { const x = el("button", { innerHTML: X, onclick: async () => { await clear(); await upd(); } }); x.setAttribute("aria-label", "Закрыть"); $("card").replaceChildren(el("div", { className: "head" }, el("h2", { textContent: title }), x), ...body); $("card").hidden = false; document.body.classList.add("open"); $("card").scrollTop = 0; if (small()) panel(false); }
@@ -85,15 +89,14 @@ async function start() {
     const go = d.l === "Щит" ? [el("a", { className: "tab", href: "shchit.html", textContent: "Открыть щит в 3D", style: "margin-top:12px" })] : []; card(d.n, dl(d.p), ...go); await upd();
   }
   // распайка: откуда пришло питание и куда уходит каждая ветвь
-  const BR = ["#d98e2b", "#b8437a", "#2b86ad", "#5f8f34", "#8466b0", "#b5573a"];
   async function pickBox(n) {
     if (room) await setRoom(null, false); await clear(); box_ = n; const b = data.boxes[n - 1], q = pins.find((p) => p.e.textContent === String(n) && p.prio === 1); q.e.classList.add("on");
-    for (const l of EL) { const me = l === b.g; if (axis[l]) axis[l].visible = me; const cab = (L[l] ?? []).filter((i) => item.get(i).a), rest = (L[l] ?? []).filter((i) => !item.get(i).a); if (cab.length) await M.setVisible(cab, false); if (rest.length) await M.setVisible(rest, me); }
-    over.push(line(b.i, INK, 5, 21)); b.b.forEach((z, i) => { over.push(line(z.l, BR[i], 5, 23 + 2 * i)); if (!z.k) z.t.forEach((t) => boxPts.set(t, BR[i])); });
-    pins.filter((p) => p.prio === 2).forEach((p) => { const k = Object.keys(data.points).find((t) => data.points[t].k === p.e.textContent); if (boxPts.has(k)) { p.tone ??= p.e.style.getPropertyValue("--c"); p.e.style.setProperty("--c", boxPts.get(k)); } });
-    const row = (c, a, s) => el("div", { className: "br" }, dot(c), el("div", {}, a, ...(s ? [el("small", { textContent: s })] : [])));
+    for (const l of EL) { const me = l === b.g; axis[l].see(me); axis[l].op(0.35); const [cab, rest] = CAB[l]; if (cab.length) await M.setVisible(cab, false); if (rest.length) await M.setVisible(rest, me); }
+    const tone_ = data.colors[b.g]; over.push(line(b.i, tone_, TW + 1.5, 21)); b.b.forEach((z) => { over.push(line(z.l, tone_, z.k ? TW + 1.5 : BW + 1.3, z.k ? 23 : 25)); if (!z.k) z.t.forEach((t) => boxPts.set(t, 1)); });
+    near_ = new Set([b.o, ...b.b.map((z) => z.k)].filter(Number.isInteger));
+    const tag = (s, num) => el("span", { className: num ? "pin in" : "tagl t in", textContent: s, style: "--c:" + tone_ }), row = (c, a, s) => el("div", { className: "br" }, c, el("div", {}, a, ...(s ? [el("small", { textContent: s })] : [])));
     const g = G.find((x) => x.id === b.g);
-    card("Распайка " + n, el("p", { className: "note", textContent: `${b.r}. ${b.g}, ${g.имя}` }), row(INK, "Питание", b.o == null ? `от щита, автомат ${g.автомат} А` : typeof b.o === "number" ? `от распайки ${b.o}, отдельного кабеля от щита нет` : `от выключателя ${b.o}`), ...b.b.map((z, i) => z.k ? row(BR[i], `К распайке ${z.k}, один кабель`, "дальше: " + z.t.map((t) => data.points[t].k).join(", ")) : row(BR[i], z.t.map((t) => data.points[t].k).join(", "), z.t.map((t) => data.points[t].n).join("; "))), ...b.ry.map((r) => el("p", { className: "note", textContent: `Рядом распайка ${r}, группа ${data.boxes[r - 1].g.slice(3)}. Это другая линия, жилы с ней не соединять.` })), el("p", { className: "note", textContent: `Кабелей в коробке: ${b.b.length + 1}.` }));
+    card("Распайка " + n, el("p", { className: "note", textContent: `${b.r}. ${b.g}, ${g.имя}` }), row(b.o == null ? tag("Щит") : tag(b.o, typeof b.o === "number"), "Питание", b.o == null ? `от щита, автомат ${g.автомат} А` : typeof b.o === "number" ? `от распайки ${b.o}, отдельного кабеля от щита нет` : `от выключателя ${b.o}`), ...b.b.map((z) => z.k ? row(tag(z.k, true), `К распайке ${z.k}, один кабель`, "дальше: " + z.t.map((t) => data.points[t].k).join(", ")) : row(tag(z.t.map((t) => data.points[t].k).join(", ")), z.t.map((t) => data.points[t].n).join("; "))), ...b.ry.map((r) => el("p", { className: "note", textContent: `Рядом распайка ${r}, группа ${data.boxes[r - 1].g.slice(3)}. Это другая линия, жилы с ней не соединять.` })), el("p", { className: "note", textContent: `Кабелей в коробке: ${b.b.length + 1}.` }), el("a", { className: "tab", href: "korobki.html#" + n, textContent: "Что с чем соединить" }));
     const bb = new THREE.Box3().setFromPoints([V(b.p), ...[...boxPts.keys()].map((t) => V(data.points[t].p)), ...[b.o, ...b.b.map((z) => z.k)].filter(Number.isInteger).map((n) => V(data.boxes[n - 1].p)), ...(typeof b.o === "string" ? [V(Object.values(data.points).find((q) => q.k === b.o).p)] : [])]).expandByVector(new THREE.Vector3(0.5, 0.1, 0.5)); fit(new THREE.Vector3(0.15, 1.3, 0.55), true, bb);
     nums(); relabel(); await upd();
   }
@@ -114,28 +117,31 @@ async function start() {
   }
   $("room").append(el("option", { value: "", textContent: "Вся квартира" }), ...data.rm.map((r) => el("option", { value: r.n, textContent: r.n }))); $("room").onchange = () => setRoom($("room").value || null);
   // очерёдность монтажа: что появилось на каком шаге
-  const at = (d) => (d.l === "Щит" ? (d.k === "ProtectiveDevice" ? 12 : 4) : /^Коробка \d/.test(d.n) ? 5 : d.l === "Уравнивание потенциалов" || d.k === "SpaceHeater" ? 8 : d.k === "CableSegment" ? (["Гр.11", "Гр.12"].includes(d.l) ? 7 : 6) : 11), stage = {}; for (const [i, d] of item) if (!BUILD.includes(d.l)) (stage[at(d)] ??= []).push(i);
-  const LIT = { 9: [5], 10: [6, 7], 12: [4, 12], 13: [4, 12], 14: [4, 6, 7, 11, 12] };
+  const UP = "Уравнивание потенциалов", at = (d) => (d.l === "Щит" ? (d.k === "ProtectiveDevice" ? 14 : 0) : /^Коробка \d/.test(d.n) ? 9 : d.k === "CableSegment" ? 99 : d.l === UP || d.k === "SpaceHeater" ? 11 : d.k === "Outlet" ? 1 : /^Выключатель/.test(d.n) || d.k === "LightFixture" ? 3 : 2), stage = {}; for (const [i, d] of item) if (!BUILD.includes(d.l)) (stage[at(d)] ??= []).push(i);
+  const LIT = { 6: [1, 2, 3], 7: [1, 2, 3], 8: [1, 2, 3], 10: [9], 13: [1, 2, 3], 14: [0, 14], 15: [0, 14], 16: [0, 1, 2, 3, 9, 11, 14] };
+  // линии: [магистраль, ответвление] на шаге, 0 не видно
+  const LN = { 4: [0.45, 0], 5: [1, 0], 6: [0.3, 0.5], 7: [0.3, 0.7], 8: [0.4, 1], 9: [0.7, 0.7], 10: [0.7, 0.7], 11: [0.2, 0.2], 12: [1, 1], 13: [0.3, 0.3], 14: [0.3, 0.3], 15: [0.2, 0.2], 16: [1, 1] };
   // что из шага есть в выбранной комнате
   const here = (n) => {
-    const r = data.rm.find((q) => q.n === room.n), P = Object.values(data.points).filter((p) => p.r === r.n && (n !== 11 || !p.k.startsWith("С"))).map((p) => p.k), B = data.boxes.filter((b) => b.r === r.n).map((b) => b.n), H = data.holes.filter((q) => inRoom(V(q))), lit = ["Гр.11", "Гр.12"], sum = (f) => Object.entries(r.m).filter(([g]) => f(g)).reduce((s, [, m]) => s + m, 0).toFixed(1).replace(".", ","), li = (a, t) => (a.length ? t + a.join(", ") : "ничего");
-    if (n === 2 || n === 11) return li(P, "точки "); if (n === 3) return H.length ? `проходов в её стенах ${H.length}` : "проходов нет"; if (n === 5 || n === 9) return li(B, "распайки "); if (n === 6) return `${sum((g) => g !== "УП" && !lit.includes(g))} м без запаса`; if (n === 7) return `${sum((g) => lit.includes(g))} м без запаса`;
-    if (n === 4 || n === 12 || n === 13) return r.n === "Коридор у входа" ? "здесь щит" : "ничего"; if (n === 8) return r.n === "Баня" ? "мат и коробка уравнивания" : r.n === "Туалет" ? "мат" : r.m["УП"] ? `провод уравнивания ${String(r.m["УП"]).replace(".", ",")} м` : "ничего"; return "как во всей квартире";
+    const r = data.rm.find((q) => q.n === room.n), P = Object.values(data.points).filter((p) => p.r === r.n), pk = (f) => P.filter((p) => f(p.k)).map((p) => p.k), B = data.boxes.filter((b) => b.r === r.n), H = data.holes.filter((q) => inRoom(V(q))), li = (a, t) => (a.length ? t + a.join(", ") : "ничего"), nb = (f) => { const l = B.filter(f).map((b) => b.n); return l.length ? ["распайки " + l.join(", ")] : []; };
+    if (n === 1) return li(pk((k) => razm(k) === 1), ""); if (n === 2) return li([...pk((k) => razm(k) === 2), ...nb((b) => !LT.includes(b.g)), ...(r.n === "Коридор у входа" ? ["щит"] : []), ...(r.n === "Баня" ? ["коробка уравнивания"] : [])], ""); if (n === 3) return li([...pk((k) => razm(k) === 3), ...nb((b) => LT.includes(b.g))], "");
+    if (n === 4) return H.length ? `проходов в её стенах ${H.length}` : "проходов в её стенах нет"; if (n >= 6 && n <= 8) return li(pk(() => true), "точки "); if (n === 9 || n === 10) return li(B.map((b) => b.n), "распайки "); if (n === 13) return li(pk((k) => !k.startsWith("С")), "точки ");
+    if (n === 14 || n === 15) return r.n === "Коридор у входа" ? "здесь щит" : "ничего"; if (n === 11) return r.n === "Баня" ? "мат и коробка уравнивания" : r.n === "Туалет" ? "мат" : r.m["УП"] ? `провод уравнивания ${String(r.m["УП"]).replace(".", ",")} м` : "ничего"; return "";
   };
   async function setStep(n) {
     await clear(); step = n; const lit = LIT[n] ?? [n];
-    for (const s in stage) { const v = +s <= n; await M.setVisible(stage[s], v); if (v) lit.includes(+s) ? await M.resetOpacity(stage[s]) : await M.setOpacity(stage[s], 0.25); }
-    await M.setOpacity(board, 0.45); for (const l of EL) if (axis[l]) { const s = l === "Уравнивание потенциалов" ? 8 : ["Гр.11", "Гр.12"].includes(l) ? 7 : 6; axis[l].visible = s <= n; const a = lit.includes(s) ? 1 : 0.22; axis[l].material.opacity = a; }
+    for (const s in stage) { const v = +s <= n && (n > 3 || +s === n || +s === 0); await M.setVisible(stage[s], v); if (v) lit.includes(+s) ? await M.resetOpacity(stage[s]) : await M.setOpacity(stage[s], 0.25); }
+    await M.setOpacity(board, 0.45); const [m_, v_] = LN[n] ?? [0, 0]; for (const l of EL) { if (l === UP) { axis[l].see(n >= 11); axis[l].op(n === 11 || n === 16 ? 1 : 0.3); } else { axis[l].see(m_ > 0, v_ > 0); axis[l].op(m_, v_); } }
     const [t, x] = data.steps[n - 1], a = el("button", { innerHTML: ico("M15 5l-7 7 7 7"), disabled: n === 1, onclick: () => setStep(n - 1) }), b = el("button", { innerHTML: ico("M9 5l7 7-7 7"), disabled: n === data.steps.length, onclick: () => setStep(n + 1) }), tk = el("div", { className: "ticks" }, ...data.steps.map((_, i) => el("i", { className: i < n ? "on" : "" }))); tk.style.gridTemplateColumns = `repeat(${data.steps.length},1fr)`;
-    a.setAttribute("aria-label", "Предыдущий шаг"); b.setAttribute("aria-label", "Следующий шаг"); const p = el("p", { textContent: x + " " }); if (room) p.prepend(el("b", { textContent: `${room.n}: ${here(n)}. ` }), "По всей квартире: "); if (n === 12) p.append(el("a", { href: "shchit.html", textContent: "Открыть щит" })); [...stp.querySelectorAll(".st")].forEach((e, i) => e.setAttribute("aria-pressed", i + 1 === n)); $("step").replaceChildren(a, el("div", {}, el("h2", { textContent: `${n} из ${data.steps.length}. ${t}` }), tk), b, p);
+    a.setAttribute("aria-label", "Предыдущий шаг"); b.setAttribute("aria-label", "Следующий шаг"); const p = el("p", { textContent: x + " " }); const hr = room && here(n); if (hr) p.prepend(el("b", { textContent: `${room.n}: ${hr}. ` }), "По всей квартире: "); if (n === 10) p.append(el("a", { href: "korobki.html", textContent: "Открыть коробки" })); if (n === 14) p.append(el("a", { href: "shchit.html", textContent: "Открыть щит" })); [...stp.querySelectorAll(".st")].forEach((e, i) => e.setAttribute("aria-pressed", i + 1 === n)); $("step").replaceChildren(a, el("div", {}, el("h2", { textContent: `${n} из ${data.steps.length}. ${t}` }), tk), b, p);
     relabel(); await upd();
   }
   async function route() {
     const m = location.hash === "#montazh"; if (m === !!step && ready) return; document.body.classList.toggle("montazh", m); $("tFlat").toggleAttribute("aria-current", !m); $("tMont").toggleAttribute("aria-current", m); panel(false); $("step").hidden = !m; $("ctl").hidden = m; lay.hidden = m; stp.hidden = !m; $("bMenu").lastChild.textContent = m ? "Шаги" : "Слои";
-    if (m) { await setRoom(room?.n ?? null, false); await setWall(0.35); await setStep(1); } else { step = 0; for (const s in stage) { await M.setVisible(stage[s], true); await M.resetOpacity(stage[s]); } for (const l of EL) if (axis[l]) axis[l].material.opacity = 1; await setMode(mode); }
+    if (m) { await setRoom(room?.n ?? null, false); await setWall(0.35); await setStep(1); } else { step = 0; for (const s in stage) { await M.setVisible(stage[s], true); await M.resetOpacity(stage[s]); } for (const l of EL) axis[l].op(1); await setMode(mode); }
     dispatchEvent(new Event("resize")); if (ready) room ? await setRoom(room.n) : home(true);
   }
-  stp.append(el("h2", { textContent: "Очерёдность монтажа" }), ...data.steps.map(([t], i) => el("button", { className: "st", onclick: () => { if (small()) panel(false); setStep(i + 1); } }, el("b", { textContent: i + 1 }), t)), el("p", { className: "note", textContent: "Вариант: порядок утверждает электротехник. Шаги можно смотреть по одной комнате: выберите её над моделью." }));
+  stp.append(el("h2", { textContent: "Очерёдность монтажа" }), ...data.steps.map(([t], i) => el("button", { className: "st", onclick: () => { if (small()) panel(false); setStep(i + 1); } }, el("b", { textContent: i + 1 }), t)), el("p", { className: "note", textContent: "Порядок шагов 1–10 задан. Дальше вариант, утверждает электротехник. Номера точек в шагах 6–8 и 13 видны, когда выбрана комната. Шаги можно смотреть по одной комнате: выберите её над моделью." }));
   addEventListener("hashchange", route);
   // режимы
   const MODES = { Всё: [0.35, false, false], Кабели: [0, false, true], Распайки: [0.2, true, false] }; let mode = "Всё", ready = false;
@@ -155,7 +161,7 @@ async function start() {
   const tb = (k, t) => (tools[k] = el("button", { textContent: t, onclick: () => { tool[k] = !tool[k]; sync(); } }));
   numBox.append(...data.boxes.map((b) => el("button", { textContent: b.n, onclick: () => { tool.boxes = true; sync(); pickBox(b.n); } })));
   const views = el("div", { className: "set" });
-  lay.append(el("h2", { textContent: "Распайки" }), numBox, el("p", { className: "note", textContent: "Нажмите номер: увидите, откуда питание и куда уходит каждый кабель." }),
+  lay.append(el("h2", { textContent: "Распайки" }), numBox, el("p", { className: "note", textContent: "Нажмите номер: увидите, откуда питание и куда уходит каждый кабель. Толстая линия: магистраль, тонкая: ответвление к точке." }),
     el("h2", { textContent: "Виды" }), views, el("h2", { textContent: "Подписи" }), el("div", { className: "set" }, tb("boxes", "Распайки"), tb("points", "Точки"), tb("rooms", "Комнаты")),
     el("h2", { textContent: "Группы" }), el("p", { className: "note", style: "margin:0 0 8px" }, sum), el("div", { className: "set", style: "margin-bottom:10px" }, el("button", { textContent: "Включить все", onclick: () => many(EL, () => true) }), el("button", { textContent: "Выключить все", onclick: () => many(EL, () => false) })),
     ...G.filter((g) => L[g.id]).map((g) => row(g.id, g, true)), ...(L["Уравнивание потенциалов"] ? [row("Уравнивание потенциалов")] : []), row("Щит"), el("h2", { textContent: "Квартира" }), ...BUILD.map((l) => row(l)), el("p", { className: "note", textContent: NOTE + " Обозначения точек те же, что на листах комплекта: Р розетка, В выключатель, С светильник, Вт вентилятор, Т терморегулятор, К вывод под кондиционер. Кабель 4×1,5 к двухклавишным и проходным выключателям и уравнивание в метры групп не входят." }));
@@ -192,7 +198,7 @@ async function start() {
   let dn = null; const cv = R.domElement;
   cv.addEventListener("pointerdown", (e) => { dn = dn && e.pointerType === "touch" && !e.isPrimary ? null : { x: e.clientX, y: e.clientY, t: performance.now() }; });
   cv.addEventListener("pointerup", async (e) => { if (!dn || Math.hypot(e.clientX - dn.x, e.clientY - dn.y) > 8 || performance.now() - dn.t > 600) return void (dn = null); dn = null; await select(await pick(e.clientX, e.clientY)); });
-  if (L["Потолок"]) await M.setVisible(L["Потолок"], false); await home(false); cut(); await setMode("Всё"); await route(); ready = true; $("msg").hidden = true;
+  if (L["Потолок"]) await M.setVisible(L["Потолок"], false); await home(false); cut(); await setMode("Всё"); await route(); ready = true; const hk = location.hash.match(/^#k(\d+)$/); if (hk && data.boxes[hk[1] - 1]) await pickBox(+hk[1]); $("msg").hidden = true;
   window.viewer = { M, W, L, item, data, on, pick, select, pickBox, setMode, setRoom, setStep, show, plane, upd, y0, get box() { return box_; }, get step() { return step; } };
 }
 start().catch((e) => { console.error(e); $("msg").hidden = false; $("msg").textContent = "Модель не открылась. Обновите страницу. " + e.message; });
