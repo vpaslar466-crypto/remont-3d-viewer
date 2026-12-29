@@ -98,6 +98,10 @@ dt{color:var(--dim)}dd{margin:0;overflow-wrap:anywhere}
 .tagl.c{padding:7px 3px 2px;min-width:16px;text-align:center;font-size:11.5px}
 .room{background:none;border:0;padding:2px;font-size:13px;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 5px #fff,0 0 5px #fff}
 
+/* памятка: схема прокручивается под шапкой */
+body.pamyatka{--side:0px}#memo{position:fixed;top:var(--top);left:0;right:0;bottom:0;overflow-y:auto;padding:0 var(--sr) var(--sb) var(--sl)}#memo:focus-visible{outline-offset:-3px}#memo svg{display:block;width:100%;max-width:480px;margin:0 auto;font-family:Fira,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media print{body.pamyatka,body.pamyatka #memo{position:static;height:auto;overflow:visible}body.pamyatka #nav{display:none}}
+
 /* узкий или низкий экран: слои выезжают панелью */
 @media(max-width:820px),(max-height:500px){
 :root{--side:0px}#bMenu{display:inline-flex}
@@ -121,6 +125,9 @@ body.open:is(body,.shchit,.montazh){--bar:44vh}#card{left:0;top:auto;width:auto;
 #step{max-width:none;padding:6px 0;grid-template-rows:auto 1fr;grid-template-columns:auto 1fr auto;gap:2px 12px}#step>button{grid-row:1/3}.kl{grid-column:2;grid-row:2;grid-template-columns:1fr 1fr}#step p{grid-column:2;grid-row:2;font-size:14px;line-height:1.3}#step h2{font-size:16px}.ticks{margin-top:3px}
 }
 @media(max-height:500px){.shchit .tagl{font-size:12px;padding:7px 4px 2px}.shchit .tagl.c{font-size:12px;padding:7px 1px 2px;min-width:16px}}
-@media(max-width:359px){.tab,#bMenu{padding:0 8px}#bMenu svg{display:none}}
+/* пять вкладок на узком телефоне */
+@media(max-width:430px){.tab{font-size:13.5px;padding:0 5px}#nav{padding-left:calc(6px + var(--sl));padding-right:calc(6px + var(--sr));gap:6px}#bMenu{padding:0 9px;min-width:40px}}
+@media(max-width:379px){.tab{font-size:12.5px;padding:0 3px}}
+@media(max-width:359px){.tab{font-size:11.5px;padding:0 1px}#nav{gap:4px}#bMenu{padding:0 8px}}
 @media(prefers-reduced-motion:no-preference){button,.tab{transition:background-color .12s}.row input::before{transition:top .12s}}
 @media(prefers-contrast:more){:root{--dim:var(--ink);--line:var(--edge)}}
